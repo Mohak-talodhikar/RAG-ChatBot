@@ -9,9 +9,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
 from langchain_core.prompts import PromptTemplate
-from langchain_core.runnables import RunnablePassthrough
-from langchain_community.llms import HuggingFacePipeline
-from transformers import pipeline
+from langchain_core.runnables import RunnablePassthrough, RunnableLambda
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
 from fastapi.middleware.cors import CORSMiddleware
 
 # =========================
@@ -44,12 +43,16 @@ embeddings = HuggingFaceEmbeddings(
 )
 print("Embeddings Model Loaded")
 
-pipe = pipeline(
-    "text2text-generation",
-    model="google/flan-t5-small",
-    max_new_tokens=512
-)
-llm = HuggingFacePipeline(pipeline=pipe)
+tokenizer = AutoTokenizer.from_pretrained("google/flan-t5-small")
+model = AutoModelForSeq2SeqLM.from_pretrained("google/flan-t5-small")
+
+def generate_answer(prompt_value):
+    prompt_text = prompt_value.to_string() if hasattr(prompt_value, "to_string") else str(prompt_value)
+    inputs = tokenizer(prompt_text, return_tensors="pt", truncation=True, max_length=512)
+    outputs = model.generate(**inputs, max_new_tokens=512)
+    return tokenizer.decode(outputs[0], skip_special_tokens=True)
+
+llm = RunnableLambda(generate_answer)
 print("LLM Loaded")
 
 prompt = PromptTemplate.from_template("""You are an expert AI assistant. Provide a clear, well-structured answer to the question based on the provided context.
